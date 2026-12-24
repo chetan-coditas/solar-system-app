@@ -1,0 +1,15 @@
+version: 1
+
+name: solar-system-app
+
+runtime: node22
+
+build:
+  install: npm install
+  command: "true"
+
+services:
+  web:
+    start: npm start
+    port: 3000
+    healthcheck: /health
