@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Solar System Explorer</title>
+<!--
+  Note: @coditas-ai/sunset-ui is a sealed React component package on a private
+  registry (requires React 19 + a bundler) — it can't be dropped into a single
+  static HTML page. This page hand-rolls a "sunset" inspired palette/UI instead
+  (warm dusk gradient, pill buttons, glass panels) so it still reads as one
+  coherent design system. Swap the CSS variables in :root for the real Sunset
+  tokens if/when this gets ported into a React + Vite project that can install
+  the actual package.
+-->
+<style>
+  :root {
+    --sunset-night: #0b0a1a;
+    --sunset-indigo: #1d1440;
+    --sunset-violet: #4a2b7a;
+    --sunset-magenta: #b8408f;
+    --sunset-coral: #ff6f61;
+    --sunset-amber: #ffb347;
+    --sunset-gold: #ffd37a;
+    --text-primary: #fdf6e9;
+    --text-secondary: rgba(253, 246, 233, 0.62);
+    --text-faint: rgba(253, 246, 233, 0.38);
+    --glass-bg: rgba(29, 20, 64, 0.55);
+    --glass-border: rgba(255, 211, 122, 0.22);
+    --accent-grad: linear-gradient(90deg, var(--sunset-coral), var(--sunset-amber));
+    --focus-ring: 0 0 0 3px rgba(255, 179, 71, 0.45);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  @keyframes nebula-drift {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(2%, -2%) scale(1.06); }
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--sunset-night);
+    color: var(--text-primary);
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background:
+      radial-gradient(ellipse 120% 60% at 50% 115%, rgba(255, 179, 71, 0.35), rgba(255, 111, 97, 0.18) 35%, transparent 70%),
+      linear-gradient(180deg, var(--sunset-night) 0%, var(--sunset-indigo) 38%, var(--sunset-violet) 64%, var(--sunset-magenta) 86%, var(--sunset-coral) 100%);
+    position: relative;
+  }
+
+  .nebula {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.55;
+    filter: blur(2px);
+  }
+  .nebula span {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(60px);
+    animation: nebula-drift 22s ease-in-out infinite;
+  }
+  .nebula span:nth-child(1) { width: 42vmax; height: 42vmax; top: -14%; left: -10%; background: radial-gradient(circle, rgba(184,64,143,0.35), transparent 70%); animation-duration: 26s; }
+  .nebula span:nth-child(2) { width: 36vmax; height: 36vmax; top: 10%; right: -12%; background: radial-gradient(circle, rgba(74,43,122,0.4), transparent 70%); animation-duration: 30s; animation-delay: -6s; }
+  .nebula span:nth-child(3) { width: 30vmax; height: 30vmax; bottom: -16%; left: 20%; background: radial-gradient(circle, rgba(255,111,97,0.22), transparent 70%); animation-duration: 24s; animation-delay: -12s; }
+
+  #stars {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .shooting-star {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 6px 1px #fff, 0 0 0 0 transparent;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+  }
+  .shooting-star.go {
+    animation: shoot 1.1s linear forwards;
+  }
+  @keyframes shoot {
+    0% { opacity: 0; transform: translate(0, 0); }
+    4% { opacity: 1; }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+  }
+  .shooting-star::after {
+    content: "";
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 90px;
+    height: 1px;
+    transform-origin: left center;
+    transform: translateY(-50%) rotate(var(--ang, 0deg)) scaleX(-1);
+    background: linear-gradient(90deg, rgba(255,255,255,0.9), transparent);
+  }
+
+  .star {
+    position: absolute;
+    border-radius: 50%;
+    background: #fff;
+    animation: twinkle linear infinite;
+  }
+
+  @keyframes twinkle {
+    0%, 100% { opacity: var(--base-op, 0.2); }
+    50% { opacity: 1; }
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 24px 28px 10px;
+    flex-wrap: wrap;
+  }
+
+  .title-block h1 {
+    margin: 0;
+    font-size: clamp(26px, 3.4vw, 38px);
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    background: linear-gradient(90deg, var(--text-primary), var(--sunset-gold));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .title-block p {
+    margin: 6px 0 0;
+    font-size: 15px;
+    color: var(--text-secondary);
+    max-width: 48ch;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    flex-wrap: wrap;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    padding: 11px 18px;
+    border-radius: 999px;
+  }
+
+  button.chip-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: transparent;
+    border: 1px solid var(--glass-border);
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 700;
+    padding: 10px 20px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+    white-space: nowrap;
+  }
+  button.chip-btn:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,211,122,0.5); }
+  button.chip-btn:active { transform: scale(0.96); }
+  button.chip-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+  button.chip-btn.primary {
+    background: var(--accent-grad);
+    border-color: transparent;
+    color: #2a1200;
+  }
+  button.chip-btn.primary:hover { filter: brightness(1.07); background: var(--accent-grad); }
+
+  .control-divider {
+    width: 1px;
+    align-self: stretch;
+    background: var(--glass-border);
+    margin: 0 2px;
+  }
+
+  .slider-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    color: var(--text-secondary);
+    font-weight: 700;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 140px;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--sunset-gold);
+    border: 2px solid rgba(0,0,0,0.25);
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(255, 211, 122, 0.8);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--sunset-gold);
+    border: 2px solid rgba(0,0,0,0.25);
+    cursor: pointer;
+  }
+
+  .switch-group {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .switch {
+    width: 40px;
+    height: 23px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.16);
+    position: relative;
+    transition: background 0.2s ease;
+    flex-shrink: 0;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2.5px;
+    left: 2.5px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--text-primary);
+    transition: transform 0.2s ease;
+  }
+  .switch-group[aria-checked="true"] .switch { background: var(--sunset-coral); }
+  .switch-group[aria-checked="true"] .switch::after { transform: translateX(17px); background: #fff; }
+
+  main {
+    flex: 1;
+    position: relative;
+    min-height: 0;
+  }
+
+  .stage-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+
+  .stage {
+    position: relative;
+    width: min(94vmin, 1000px);
+    height: min(94vmin, 1000px);
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .stage.dragging { cursor: grabbing; }
+
+  .plane {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+  }
+
+  .orbit-ring {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border: 1px solid rgba(255, 246, 233, 0.16);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .orbit-ring.highlight { border-color: rgba(255, 211, 122, 0.9); box-shadow: 0 0 16px rgba(255, 211, 122, 0.25); }
+  .orbit-ring.hidden-ring { opacity: 0; }
+  .orbit-ring.belt-ring {
+    border-style: dashed;
+    border-color: rgba(253, 246, 233, 0.22);
+  }
+
+  .sun {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(1);
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff9e6, var(--sunset-gold) 35%, var(--sunset-amber) 62%, var(--sunset-coral) 100%);
+    box-shadow: 0 0 56px 14px rgba(255, 179, 71, 0.55), 0 0 120px 40px rgba(255, 111, 97, 0.3);
+    border: none;
+    cursor: pointer;
+    animation: sun-pulse 6s ease-in-out infinite;
+    transition: transform 0.2s ease;
+    z-index: 5;
+  }
+  .sun:hover, .sun:focus-visible {
+    transform: translate(-50%, -50%) scale(1.08);
+    outline: none;
+  }
+  @keyframes sun-pulse {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.12); }
+  }
+
+  .planet {
+    position: absolute;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    transform: translate(-50%, -50%) scale(1);
+    box-shadow: inset -3px -3px 7px rgba(0,0,0,0.45), 0 0 10px rgba(255,255,255,0.08);
+    z-index: 4;
+    transition: box-shadow 0.15s ease, transform 0.15s cubic-bezier(.34,1.56,.64,1);
+  }
+  .planet:hover, .planet:focus-visible {
+    transform: translate(-50%, -50%) scale(1.45);
+    box-shadow: inset -3px -3px 7px rgba(0,0,0,0.45), 0 0 0 4px rgba(255,211,122,0.55), 0 0 18px rgba(255,211,122,0.6);
+    outline: none;
+  }
+  .planet.selected {
+    box-shadow: inset -3px -3px 7px rgba(0,0,0,0.45), 0 0 0 3px #fff, 0 0 20px rgba(255,255,255,0.7);
+  }
+
+  /*
+   * Per-planet surface texture. Each is a stack of gradients clipped to the
+   * circle by the planet's own border-radius. The first two layers are the
+   * lit highlight / dark terminator shadow — their position comes from
+   * --lx/--ly, two custom properties the animation loop updates every frame
+   * from the planet's current orbital angle, so the "sunny side" always
+   * faces the Sun at the center as the planet travels around it. The layers
+   * below are static band/continent/crater detail per planet.
+   */
+  .p-mercury {
+    background:
+      radial-gradient(circle at var(--lx,32%) var(--ly,28%), rgba(255,255,255,0.55), transparent 55%),
+      radial-gradient(circle at calc(100% - var(--lx,32%)) calc(100% - var(--ly,28%)), rgba(0,0,0,0.55), transparent 60%),
+      radial-gradient(circle at 28% 62%, rgba(90,85,78,0.55) 0%, transparent 40%),
+      radial-gradient(circle at 70% 35%, rgba(70,65,60,0.5) 0%, transparent 35%),
+      radial-gradient(circle at 55% 78%, rgba(100,95,88,0.45) 0%, transparent 30%),
+      #b7b2a9;
+  }
+  .p-venus {
+    background:
+      radial-gradient(circle at var(--lx,32%) var(--ly,28%), rgba(255,250,230,0.65), transparent 58%),
+      radial-gradient(circle at calc(100% - var(--lx,32%)) calc(100% - var(--ly,28%)), rgba(90,60,20,0.35), transparent 62%),
+      radial-gradient(ellipse 50% 20% at 55% 55%, rgba(224,190,120,0.35), transparent 60%),
+      radial-gradient(ellipse 40% 15% at 35% 70%, rgba(200,160,100,0.3), transparent 60%),
+      #e0b589;
+  }
+  .p-earth {
+    background:
+      radial-gradient(circle at var(--lx,32%) var(--ly,28%), rgba(255,255,255,0.5), transparent 50%),
+      radial-gradient(circle at calc(100% - var(--lx,32%)) calc(100% - var(--ly,28%)), rgba(0,10,30,0.65), transparent 62%),
+      radial-gradient(ellipse 42% 26% at 30% 38%, rgba(80,140,70,0.9), transparent 70%),
+      radial-gradient(ellipse 30% 20% at 68% 30%, rgba(112,92,55,0.82), transparent 70%),
+      radial-gradient(ellipse 36% 22% at 55% 72%, rgba(70,120,60,0.78), transparent 70%),
+      radial-gradient(circle at 18% 78%, rgba(255,255,255,0.35), transparent 40%),
+      radial-gradient(circle at 80% 85%, rgba(255,255,255,0.25), transparent 35%),
+      #2f7fb0;
+  }
+  .p-mars {
+    background:
+      radial-gradient(circle at var(--lx,32%) var(--ly,28%), rgba(255,220,190,0.55), transparent 55%),
+      radial-gradient(circle at calc(100% - var(--lx,32%)) calc(100% - var(--ly,28%)), rgba(40,10,5,0.6), transparent 60%),
+      radial-gradient(ellipse 46% 16% at 55% 52%, rgba(90,30,15,0.55), transparent 70%),
+      radial-gradient(circle at 50% 6%, rgba(255,255,255,0.75), transparent 28%),
+      radial-gradient(circle at 48% 94%, rgba(255,255,255,0.55), transparent 24%),
+      #b7410e;
+  }
+  .p-jupiter {
+    background:
+      radial-gradient(circle at var(--lx,32%) var(--ly,28%), rgba(255,255,255,0.4), transparent 55%),
+      radial-gradient(circle at calc(100% - var(--lx,32%)) calc(100% - var(--ly,28%)), rgba(40,20,0,0.5), transparent 62%),
+      radial-gradient(ellipse 22% 12% at 68% 60%, rgba(178,74,46,0.85), transparent 70%),
+      repeating-linear-gradient(0deg,
+        rgba(90,60,35,0.35) 0, rgba(90,60,35,0.35) 8%,
+        rgba(200,165,120,0.25) 8%, rgba(200,165,120,0.25) 16%,
+        rgba(150,110,75,0.3) 16%, rgba(150,110,75,0.3) 24%,
+        rgba(225,195,150,0.25) 24%, rgba(225,195,150,0.25) 32%),
+      #d8a66b;
+  }
+  .p-saturn {
+    background:
+      radial-gradient(circle at var(--lx,32%) var(--ly,28%), rgba(255,250,230,0.5), transparent 55%),
+      radial-gradient(circle at calc(100% - var(--lx,32%)) calc(100% - var(--ly,28%)), rgba(60,45,10,0.4), transparent 62%),
+      repeating-linear-gradient(0deg,
+        rgba(200,175,120,0.25) 0, rgba(200,175,120,0.25) 10%,
+        rgba(235,215,170,0.2) 10%, rgba(235,215,170,0.2) 20%),
+      #e8d4a0;
+  }
+  .p-uranus {
+    background:
+      radial-gradient(circle at var(--lx,32%) var(--ly,28%), rgba(255,255,255,0.45), transparent 55%),
+      radial-gradient(circle at calc(100% - var(--lx,32%)) calc(100% - var(--ly,28%)), rgba(0,40,45,0.45), transparent 62%),
+      #9fd6e0;
+  }
+  .p-neptune {
+    background:
+      radial-gradient(circle at var(--lx,32%) var(--ly,28%), rgba(255,255,255,0.4), transparent 50%),
+      radial-gradient(circle at calc(100% - var(--lx,32%)) calc(100% - var(--ly,28%)), rgba(0,0,20,0.6), transparent 62%),
+      radial-gradient(ellipse 25% 16% at 62% 58%, rgba(15,25,70,0.7), transparent 70%),
+      #3f5fc9;
+  }
+  .p-sun {
+    background: radial-gradient(circle at 35% 30%, #fff9e6, var(--sunset-gold) 35%, var(--sunset-amber) 62%, var(--sunset-coral) 100%);
+  }
+
+  .saturn-ring {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 190%; height: 62%;
+    transform: translate(-50%, -50%) rotate(-18deg);
+    border: 2.5px solid rgba(235, 218, 170, 0.9);
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 3px rgba(20, 15, 5, 0.35),
+      0 0 0 6px rgba(205, 180, 130, 0.55),
+      0 0 0 8px rgba(20, 15, 5, 0.3),
+      0 0 0 10px rgba(180, 155, 105, 0.35);
+    pointer-events: none;
+  }
+
+  .moon {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 28%;
+    height: 28%;
+    margin-left: -14%;
+    margin-top: -14%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fdf6e9, #9a9a9a 70%);
+    animation: moon-orbit 3.4s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes moon-orbit {
+    0%   { transform: rotate(0deg) translateX(260%) rotate(0deg); }
+    100% { transform: rotate(360deg) translateX(260%) rotate(-360deg); }
+  }
+
+  .label {
+    position: absolute;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 6;
+    transition: opacity 0.2s ease;
+  }
+  .label.hidden-label { opacity: 0; }
+
+  .hint {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+    color: var(--text-faint);
+    text-align: center;
+    pointer-events: none;
+  }
+
+  /* legend strip */
+  .legend {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    gap: 10px;
+    padding: 12px 24px 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .legend::-webkit-scrollbar { display: none; }
+
+  .legend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    flex-shrink: 0;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    color: var(--text-primary);
+    font-size: 14.5px;
+    font-weight: 700;
+    padding: 9px 18px 9px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    transition: border-color 0.15s ease, transform 0.1s ease;
+  }
+  .legend-chip:hover { border-color: rgba(255,211,122,0.55); transform: translateY(-1px); }
+  .legend-chip.active { border-color: var(--sunset-gold); box-shadow: 0 0 0 1px rgba(255,211,122,0.35); }
+  .legend-dot {
+    width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0;
+    box-shadow: inset -2px -2px 3px rgba(0,0,0,0.4);
+  }
+
+  /* info panel */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 3, 15, 0.45);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 10;
+  }
+  .backdrop.open { opacity: 1; pointer-events: auto; }
+
+  .panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    height: 100%;
+    width: min(440px, 94vw);
+    background: linear-gradient(180deg, rgba(29,20,64,0.92), rgba(11,10,26,0.96));
+    border-left: 1px solid var(--glass-border);
+    box-shadow: -20px 0 60px rgba(0,0,0,0.45);
+    transform: translateX(100%);
+    transition: transform 0.3s cubic-bezier(.22,.9,.3,1);
+    z-index: 11;
+    padding: 28px 26px 34px;
+    overflow-y: auto;
+  }
+  .panel.open { transform: translateX(0); }
+
+  .panel-close {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.06);
+    color: var(--text-primary);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .panel-close:hover { background: rgba(255,255,255,0.14); }
+
+  .panel-orb {
+    width: 84px; height: 84px;
+    border-radius: 50%;
+    margin: 8px 0 16px;
+    box-shadow: inset -4px -4px 8px rgba(0,0,0,0.45), 0 0 28px rgba(255,255,255,0.14);
+  }
+
+  .panel h2 {
+    margin: 0 0 5px;
+    font-size: 28px;
+  }
+  .panel .subtitle {
+    margin: 0 0 20px;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .stat {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .stat .k {
+    font-size: 11px;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 4px;
+  }
+  .stat .v {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .fact-box {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--sunset-amber);
+    border-radius: 10px;
+    padding: 16px 18px;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--text-primary);
+  }
+
+  @media (max-width: 640px) {
+    header { padding: 16px 16px 8px; }
+    .controls { width: 100%; justify-content: space-between; }
+    .title-block p { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="nebula"><span></span><span></span><span></span></div>
+  <div id="stars"></div>
+
+  <div class="app">
+    <header>
+      <div class="title-block">
+        <h1>🌅 Solar System Explorer</h1>
+        <p>Click any planet for details. Drag anywhere on the stage to rotate your view.</p>
+      </div>
+
+      <div class="controls">
+        <button class="chip-btn primary" id="playBtn" type="button">⏸ Pause</button>
+        <div class="control-divider"></div>
+        <div class="slider-group">
+          <span>Speed</span>
+          <input type="range" id="speedSlider" min="0.1" max="4" step="0.1" value="1" />
+        </div>
+        <div class="control-divider"></div>
+        <div class="switch-group" id="orbitsToggle" role="switch" aria-checked="true" tabindex="0">
+          <span class="switch"></span><span>Orbits</span>
+        </div>
+        <div class="switch-group" id="labelsToggle" role="switch" aria-checked="true" tabindex="0">
+          <span class="switch"></span><span>Labels</span>
+        </div>
+        <div class="control-divider"></div>
+        <button class="chip-btn" id="resetBtn" type="button">↺ Reset view</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="stage-wrap">
+        <div class="stage" id="stage">
+          <div class="plane" id="plane">
+            <!-- orbit rings, sun, planets, labels injected by JS -->
+          </div>
+        </div>
+        <div class="hint">drag to rotate &nbsp;·&nbsp; click a body for info</div>
+      </div>
+    </main>
+
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="backdrop" id="backdrop"></div>
+  <aside class="panel" id="panel" aria-hidden="true">
+    <button class="panel-close" id="panelClose" aria-label="Close">✕</button>
+    <div id="panelBody"></div>
+  </aside>
+
+<script>
+(function () {
+  "use strict";
+
+  var SUN = {
+    id: "sun", name: "Sun", color: "#ffd37a", isSun: true,
+    diameterKm: "1,392,700 km", extra: "Surface temp ~5,500°C",
+    fact: "The Sun holds 99.8% of the Solar System's mass and powers almost all life on Earth through nuclear fusion in its core."
+  };
+
+  var PLANETS = [
+    { id: "mercury", name: "Mercury", color: "#b7b2a9", radiusFrac: 0.15, size: 15, periodSeconds: 4, phase: 0.4,
+      distance: "57.9 million km", diameter: "4,879 km", orbitalPeriod: "88 Earth days", dayLength: "59 Earth days", moons: 0,
+      fact: "Mercury has the most extreme temperature swings of any planet — scorching by day, freezing by night." },
+    { id: "venus", name: "Venus", color: "#e0b589", radiusFrac: 0.23, size: 20, periodSeconds: 7, phase: 2.3,
+      distance: "108.2 million km", diameter: "12,104 km", orbitalPeriod: "225 Earth days", dayLength: "243 Earth days", moons: 0,
+      fact: "Venus spins backwards and is the hottest planet overall, thanks to a runaway greenhouse atmosphere." },
+    { id: "earth", name: "Earth", color: "#3fa7d6", radiusFrac: 0.32, size: 21, periodSeconds: 10, phase: 4.6, moon: true,
+      distance: "149.6 million km", diameter: "12,742 km", orbitalPeriod: "365.25 days", dayLength: "24 hours", moons: 1,
+      fact: "Earth is the only known planet with liquid water on its surface — and the only one known to host life." },
+    { id: "mars", name: "Mars", color: "#c1440e", radiusFrac: 0.40, size: 17, periodSeconds: 15, phase: 0.9,
+      distance: "227.9 million km", diameter: "6,779 km", orbitalPeriod: "687 Earth days", dayLength: "24.6 hours", moons: 2,
+      fact: "Mars is home to Olympus Mons, the largest known volcano in the Solar System." },
+    { id: "jupiter", name: "Jupiter", color: "#d8a66b", radiusFrac: 0.55, size: 42, periodSeconds: 24, phase: 5.4,
+      distance: "778.5 million km", diameter: "139,820 km", orbitalPeriod: "11.9 Earth years", dayLength: "9.9 hours", moons: 95,
+      fact: "Jupiter's Great Red Spot is a storm wider than Earth that has raged for centuries." },
+    { id: "saturn", name: "Saturn", color: "#e8d4a0", radiusFrac: 0.68, size: 36, periodSeconds: 34, phase: 1.6, ring: true,
+      distance: "1.43 billion km", diameter: "116,460 km", orbitalPeriod: "29.5 Earth years", dayLength: "10.7 hours", moons: 146,
+      fact: "Saturn's rings are made mostly of ice and rock, and could fit nearly 1,400 Earths inside the planet itself." },
+    { id: "uranus", name: "Uranus", color: "#9fd6e0", radiusFrac: 0.80, size: 27, periodSeconds: 44, phase: 3.9,
+      distance: "2.87 billion km", diameter: "50,724 km", orbitalPeriod: "84 Earth years", dayLength: "17.2 hours", moons: 28,
+      fact: "Uranus rotates almost on its side, likely the result of an ancient, massive collision." },
+    { id: "neptune", name: "Neptune", color: "#4f6fd8", radiusFrac: 0.92, size: 26, periodSeconds: 58, phase: 6.0,
+      distance: "4.5 billion km", diameter: "49,244 km", orbitalPeriod: "165 Earth years", dayLength: "16.1 hours", moons: 16,
+      fact: "Neptune has the strongest winds in the Solar System, gusting over 2,000 km/h." }
+  ];
+
+  var ASTEROID_BELT_FRAC = 0.475;
+
+  var stageEl = document.getElementById("stage");
+  var stageWrapEl = document.querySelector(".stage-wrap");
+  var planeEl = document.getElementById("plane");
+  var legendEl = document.getElementById("legend");
+  var playBtn = document.getElementById("playBtn");
+  var speedSlider = document.getElementById("speedSlider");
+  var orbitsToggle = document.getElementById("orbitsToggle");
+  var labelsToggle = document.getElementById("labelsToggle");
+  var resetBtn = document.getElementById("resetBtn");
+  var backdrop = document.getElementById("backdrop");
+  var panel = document.getElementById("panel");
+  var panelBody = document.getElementById("panelBody");
+  var panelClose = document.getElementById("panelClose");
+
+  var state = {
+    playing: true,
+    speed: 1,
+    showOrbits: true,
+    showLabels: true,
+    viewRotation: 0,
+    angularVelocity: 0,
+    dragging: false,
+    lastAngle: 0,
+    lastTime: null,
+    simTime: 0,
+    selectedId: null
+  };
+
+  // ---------- build DOM for sun / orbits / planets / labels ----------
+  var els = {}; // id -> {ring, body, label}
+
+  function stageHalf() {
+    return stageEl.clientWidth / 2;
+  }
+
+  // Clicking a planet/sun must not also start the stage's drag-to-rotate —
+  // the stage listens on pointerdown and calls setPointerCapture, which
+  // redirects the matching pointerup away from the button and silently
+  // swallows the click. Stopping propagation on pointerdown keeps the
+  // press-and-release on the button itself so its click still fires.
+  function preventDragStart(e) { e.stopPropagation(); }
+
+  var sunEl = document.createElement("button");
+  sunEl.className = "sun";
+  sunEl.type = "button";
+  sunEl.setAttribute("aria-label", "Sun");
+  sunEl.style.width = "92px";
+  sunEl.style.height = "92px";
+  sunEl.addEventListener("pointerdown", preventDragStart);
+  sunEl.addEventListener("click", function (e) { e.stopPropagation(); openPanel(SUN); });
+  planeEl.appendChild(sunEl);
+
+  PLANETS.forEach(function (p) {
+    var ring = document.createElement("div");
+    ring.className = "orbit-ring";
+    planeEl.appendChild(ring);
+
+    var body = document.createElement("button");
+    body.className = "planet";
+    body.type = "button";
+    body.style.width = p.size + "px";
+    body.style.height = p.size + "px";
+    body.classList.add("p-" + p.id);
+    body.setAttribute("aria-label", p.name);
+    body.addEventListener("pointerdown", preventDragStart);
+    body.addEventListener("click", function (e) {
+      e.stopPropagation();
+      selectPlanet(p.id);
+      openPanel(p);
+    });
+
+    if (p.ring) {
+      var sr = document.createElement("div");
+      sr.className = "saturn-ring";
+      body.appendChild(sr);
+    }
+
+    if (p.moon) {
+      var mn = document.createElement("div");
+      mn.className = "moon";
+      body.appendChild(mn);
+    }
+
+    planeEl.appendChild(body);
+
+    var label = document.createElement("div");
+    label.className = "label";
+    label.textContent = p.name;
+    planeEl.appendChild(label);
+
+    els[p.id] = { ring: ring, body: body, label: label, def: p };
+
+    var chip = document.createElement("button");
+    chip.className = "legend-chip";
+    chip.type = "button";
+    chip.innerHTML = '<span class="legend-dot" style="background:' + p.color + '"></span>' + p.name;
+    chip.addEventListener("click", function () {
+      selectPlanet(p.id);
+      openPanel(p);
+    });
+    legendEl.appendChild(chip);
+    els[p.id].chip = chip;
+  });
+
+  var beltRing = document.createElement("div");
+  beltRing.className = "orbit-ring belt-ring";
+  planeEl.insertBefore(beltRing, sunEl);
+
+  function layoutRadii() {
+    var half = stageHalf();
+    PLANETS.forEach(function (p) {
+      var r = p.radiusFrac * half;
+      var e = els[p.id];
+      e.ring.style.width = r * 2 + "px";
+      e.ring.style.height = r * 2 + "px";
+      e.__r = r;
+    });
+    var beltR = ASTEROID_BELT_FRAC * half;
+    beltRing.style.width = beltR * 2 + "px";
+    beltRing.style.height = beltR * 2 + "px";
+  }
+
+  // Size the stage from the space actually available below the header /
+  // above the legend, rather than guessing with viewport-relative (vmin)
+  // units — on a short-but-wide window a vmin guess let the outer orbits
+  // poke up underneath the header.
+  function sizeStage() {
+    var w = stageWrapEl.clientWidth;
+    var h = stageWrapEl.clientHeight;
+    var size = Math.max(280, Math.min(w, h) * 0.94);
+    size = Math.min(size, 1000);
+    stageEl.style.width = size + "px";
+    stageEl.style.height = size + "px";
+    layoutRadii();
+  }
+  sizeStage();
+  window.addEventListener("resize", sizeStage);
+
+  // ---------- selection / info panel ----------
+  function selectPlanet(id) {
+    state.selectedId = id;
+    PLANETS.forEach(function (p) {
+      var active = p.id === id;
+      els[p.id].body.classList.toggle("selected", active);
+      els[p.id].ring.classList.toggle("highlight", active);
+      els[p.id].chip.classList.toggle("active", active);
+    });
+  }
+
+  function clearSelection() {
+    state.selectedId = null;
+    PLANETS.forEach(function (p) {
+      els[p.id].body.classList.remove("selected");
+      els[p.id].ring.classList.remove("highlight");
+      els[p.id].chip.classList.remove("active");
+    });
+  }
+
+  function openPanel(data) {
+    var isSun = !!data.isSun;
+    var html = "";
+    html += '<div class="panel-orb p-' + data.id + '"></div>';
+    html += "<h2>" + data.name + "</h2>";
+    html += '<div class="subtitle">' + (isSun ? "Star · center of the solar system" : "Planet") + "</div>";
+
+    if (isSun) {
+      html += '<div class="stat-grid">';
+      html += '<div class="stat"><div class="k">Diameter</div><div class="v">' + data.diameterKm + "</div></div>";
+      html += '<div class="stat"><div class="k">Surface</div><div class="v">' + data.extra + "</div></div>";
+      html += "</div>";
+    } else {
+      html += '<div class="stat-grid">';
+      html += '<div class="stat"><div class="k">Distance from Sun</div><div class="v">' + data.distance + "</div></div>";
+      html += '<div class="stat"><div class="k">Diameter</div><div class="v">' + data.diameter + "</div></div>";
+      html += '<div class="stat"><div class="k">Orbital period</div><div class="v">' + data.orbitalPeriod + "</div></div>";
+      html += '<div class="stat"><div class="k">Day length</div><div class="v">' + data.dayLength + "</div></div>";
+      html += '<div class="stat"><div class="k">Moons</div><div class="v">' + data.moons + "</div></div>";
+      html += "</div>";
+    }
+
+    html += '<div class="fact-box">' + data.fact + "</div>";
+    panelBody.innerHTML = html;
+    panel.classList.add("open");
+    panel.setAttribute("aria-hidden", "false");
+    backdrop.classList.add("open");
+  }
+
+  function closePanel() {
+    panel.classList.remove("open");
+    panel.setAttribute("aria-hidden", "true");
+    backdrop.classList.remove("open");
+    clearSelection();
+  }
+
+  panelClose.addEventListener("click", closePanel);
+  backdrop.addEventListener("click", closePanel);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closePanel();
+  });
+
+  // ---------- controls ----------
+  playBtn.addEventListener("click", function () {
+    state.playing = !state.playing;
+    playBtn.textContent = state.playing ? "⏸ Pause" : "▶ Play";
+  });
+
+  speedSlider.addEventListener("input", function () {
+    state.speed = parseFloat(speedSlider.value);
+  });
+
+  function wireToggle(el, key, initial) {
+    el.setAttribute("aria-checked", String(initial));
+    function flip() {
+      var next = el.getAttribute("aria-checked") !== "true";
+      el.setAttribute("aria-checked", String(next));
+      state[key] = next;
+    }
+    el.addEventListener("click", flip);
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); }
+    });
+  }
+  wireToggle(orbitsToggle, "showOrbits", true);
+  wireToggle(labelsToggle, "showLabels", true);
+
+  resetBtn.addEventListener("click", function () {
+    state.viewRotation = state.viewRotation % 360;
+    var start = state.viewRotation;
+    var t0 = null;
+    function anim(ts) {
+      if (t0 === null) t0 = ts;
+      var p = Math.min(1, (ts - t0) / 400);
+      var eased = 1 - Math.pow(1 - p, 3);
+      state.viewRotation = start * (1 - eased);
+      if (p < 1) requestAnimationFrame(anim);
+    }
+    requestAnimationFrame(anim);
+  });
+
+  // ---------- drag to rotate ----------
+  function angleFromCenter(clientX, clientY) {
+    var rect = stageEl.getBoundingClientRect();
+    var cx = rect.left + rect.width / 2;
+    var cy = rect.top + rect.height / 2;
+    return Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
+  }
+
+  stageEl.addEventListener("pointerdown", function (e) {
+    state.dragging = true;
+    state.angularVelocity = 0;
+    state.lastAngle = angleFromCenter(e.clientX, e.clientY);
+    stageEl.classList.add("dragging");
+    stageEl.setPointerCapture(e.pointerId);
+  });
+
+  stageEl.addEventListener("pointermove", function (e) {
+    if (!state.dragging) return;
+    var angle = angleFromCenter(e.clientX, e.clientY);
+    var delta = angle - state.lastAngle;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    state.viewRotation += delta;
+    state.angularVelocity = delta;
+    state.lastAngle = angle;
+  });
+
+  function endDrag(e) {
+    if (!state.dragging) return;
+    state.dragging = false;
+    stageEl.classList.remove("dragging");
+  }
+  stageEl.addEventListener("pointerup", endDrag);
+  stageEl.addEventListener("pointercancel", endDrag);
+
+  // ---------- starfield ----------
+  (function makeStars() {
+    var layer = document.getElementById("stars");
+    var frag = document.createDocumentFragment();
+    var count = Math.min(160, Math.floor((window.innerWidth * window.innerHeight) / 9000));
+    for (var i = 0; i < count; i++) {
+      var s = document.createElement("div");
+      s.className = "star";
+      var size = Math.random() * 1.8 + 0.6;
+      s.style.width = size + "px";
+      s.style.height = size + "px";
+      s.style.left = Math.random() * 100 + "%";
+      s.style.top = Math.random() * 100 + "%";
+      s.style.setProperty("--base-op", (Math.random() * 0.4 + 0.15).toFixed(2));
+      s.style.animationDuration = (Math.random() * 3 + 2).toFixed(2) + "s";
+      s.style.animationDelay = (Math.random() * 3).toFixed(2) + "s";
+      frag.appendChild(s);
+    }
+    layer.appendChild(frag);
+  })();
+
+  // ---------- occasional shooting star ----------
+  function spawnShootingStar() {
+    var s = document.createElement("div");
+    s.className = "shooting-star";
+    var startX = Math.random() * window.innerWidth * 0.7 + window.innerWidth * 0.15;
+    var startY = Math.random() * window.innerHeight * 0.35;
+    var dx = -(Math.random() * 260 + 220);
+    var dy = Math.random() * 180 + 140;
+    var ang = Math.atan2(dy, dx) * (180 / Math.PI);
+    s.style.left = startX + "px";
+    s.style.top = startY + "px";
+    s.style.setProperty("--dx", dx + "px");
+    s.style.setProperty("--dy", dy + "px");
+    s.style.setProperty("--ang", ang + "deg");
+    document.body.appendChild(s);
+    requestAnimationFrame(function () { s.classList.add("go"); });
+    setTimeout(function () { s.remove(); }, 1300);
+  }
+  function scheduleShootingStar() {
+    var delay = Math.random() * 9000 + 6000;
+    setTimeout(function () {
+      spawnShootingStar();
+      scheduleShootingStar();
+    }, delay);
+  }
+  scheduleShootingStar();
+
+  // ---------- animation loop ----------
+  function tick(ts) {
+    if (state.lastTime === null) state.lastTime = ts;
+    var dt = (ts - state.lastTime) / 1000;
+    state.lastTime = ts;
+
+    if (state.playing) {
+      state.simTime += dt * state.speed;
+    }
+
+    if (!state.dragging) {
+      // inertial decay after a drag release
+      if (Math.abs(state.angularVelocity) > 0.01) {
+        state.viewRotation += state.angularVelocity;
+        state.angularVelocity *= 0.93;
+      }
+    }
+
+    planeEl.style.transform = "rotate(" + state.viewRotation + "deg)";
+    beltRing.classList.toggle("hidden-ring", !state.showOrbits);
+
+    var half = stageHalf();
+    PLANETS.forEach(function (p) {
+      var e = els[p.id];
+      var angle = p.phase + (state.simTime / p.periodSeconds) * 2 * Math.PI;
+      var r = e.__r !== undefined ? e.__r : p.radiusFrac * half;
+      var x = Math.cos(angle) * r;
+      var y = Math.sin(angle) * r;
+      e.body.style.left = "calc(50% + " + x + "px)";
+      e.body.style.top = "calc(50% + " + y + "px)";
+
+      // Keep the lit side of the sprite facing the Sun (at the center) as
+      // the planet orbits: the point on the planet nearest the Sun is in
+      // the opposite direction from its position vector, i.e. angle+180°.
+      var lx = 50 - Math.cos(angle) * 28;
+      var ly = 50 - Math.sin(angle) * 28;
+      e.body.style.setProperty("--lx", lx.toFixed(1) + "%");
+      e.body.style.setProperty("--ly", ly.toFixed(1) + "%");
+
+      e.ring.classList.toggle("hidden-ring", !state.showOrbits);
+
+      var labelOffset = p.size / 2 + 10;
+      e.label.style.left = "calc(50% + " + x + "px)";
+      e.label.style.top = "calc(50% + " + (y + labelOffset) + "px)";
+      e.label.style.transform = "translate(-50%, 0) rotate(" + (-state.viewRotation) + "deg)";
+      e.label.classList.toggle("hidden-label", !state.showLabels);
+    });
+
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
