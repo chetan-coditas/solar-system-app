@@ -475,10 +475,15 @@
     box-shadow: inset -2px -2px 6px rgba(0,0,0,0.6), 0 0 14px 3px rgba(150, 120, 255, 0.45);
   }
 
+  /*
+   * Saturn's ring is two layers rather than one child element (which always
+   * paints on top of the sphere as a flat oval): a back half behind the
+   * planet and a front half — clipped to just its lower half — in front, so
+   * it reads as wrapping around the sphere instead of sitting on top of it.
+   * Both are siblings of the planet body, positioned each frame to match it.
+   */
   .saturn-ring {
     position: absolute;
-    top: 50%; left: 50%;
-    width: 190%; height: 62%;
     transform: translate(-50%, -50%) rotate(-18deg);
     border: 2.5px solid rgba(235, 218, 170, 0.9);
     border-radius: 50%;
@@ -489,6 +494,8 @@
       0 0 0 10px rgba(180, 155, 105, 0.35);
     pointer-events: none;
   }
+  .saturn-ring-back { z-index: 3; }
+  .saturn-ring-front { z-index: 5; clip-path: inset(50% 0 0 0); }
 
   .moon {
     position: absolute;
@@ -843,10 +850,15 @@
       openPanel(p);
     });
 
+    var ringBack = null, ringFront = null;
     if (p.ring) {
-      var sr = document.createElement("div");
-      sr.className = "saturn-ring";
-      body.appendChild(sr);
+      var ringW = p.size * 1.9 + "px";
+      var ringH = p.size * 0.62 + "px";
+      ringBack = document.createElement("div");
+      ringBack.className = "saturn-ring saturn-ring-back";
+      ringBack.style.width = ringW;
+      ringBack.style.height = ringH;
+      planeEl.appendChild(ringBack);
     }
 
     if (p.moon) {
@@ -857,12 +869,20 @@
 
     planeEl.appendChild(body);
 
+    if (p.ring) {
+      ringFront = document.createElement("div");
+      ringFront.className = "saturn-ring saturn-ring-front";
+      ringFront.style.width = p.size * 1.9 + "px";
+      ringFront.style.height = p.size * 0.62 + "px";
+      planeEl.appendChild(ringFront);
+    }
+
     var label = document.createElement("div");
     label.className = "label";
     label.textContent = p.name;
     planeEl.appendChild(label);
 
-    els[p.id] = { ring: ring, body: body, label: label, def: p };
+    els[p.id] = { ring: ring, body: body, label: label, def: p, ringBack: ringBack, ringFront: ringFront };
 
     var chip = document.createElement("button");
     chip.className = "legend-chip";
@@ -1125,6 +1145,14 @@
       var y = Math.sin(angle) * r;
       e.body.style.left = "calc(50% + " + x + "px)";
       e.body.style.top = "calc(50% + " + y + "px)";
+      if (e.ringBack) {
+        e.ringBack.style.left = e.body.style.left;
+        e.ringBack.style.top = e.body.style.top;
+      }
+      if (e.ringFront) {
+        e.ringFront.style.left = e.body.style.left;
+        e.ringFront.style.top = e.body.style.top;
+      }
 
       // Keep the lit side of the sprite facing the Sun (at the center) as
       // the planet orbits: the point on the planet nearest the Sun is in
