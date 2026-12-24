@@ -2,7 +2,7 @@
 
 An interactive, single-page solar system visualization — built as plain HTML/CSS/JS with no build step or dependencies.
 
-**Live demo:** https://chetan-coditas.github.io/solar-system-app/
+**Live demo:** https://chetan-coditas.github.io/solar-system-app/ (GitHub Pages) · https://solar-system-app.coditas.net (Coditas Lab)
 
 ## Features
 
