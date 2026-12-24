@@ -451,6 +451,30 @@
     background: radial-gradient(circle at 35% 30%, #fff9e6, var(--sunset-gold) 35%, var(--sunset-amber) 62%, var(--sunset-coral) 100%);
   }
 
+  /*
+   * Rahu and Ketu aren't physical bodies — they're the two points where the
+   * Moon's orbit crosses the ecliptic. They get a smoky "eclipse" look
+   * instead of the sun-lit terminator the real planets use.
+   */
+  .p-rahu {
+    background:
+      radial-gradient(circle at 36% 30%, rgba(255,150,100,0.4), transparent 55%),
+      radial-gradient(circle at 62% 68%, rgba(0,0,0,0.65), transparent 60%),
+      radial-gradient(circle at 50% 50%, #3a1420 0%, #1c0c16 60%, #0c0610 100%);
+  }
+  .p-ketu {
+    background:
+      radial-gradient(circle at 36% 30%, rgba(190,165,255,0.35), transparent 55%),
+      radial-gradient(circle at 62% 68%, rgba(0,0,0,0.65), transparent 60%),
+      radial-gradient(circle at 50% 50%, #241a3a 0%, #130d22 60%, #090714 100%);
+  }
+  .shadow-body {
+    box-shadow: inset -2px -2px 6px rgba(0,0,0,0.6), 0 0 14px 3px rgba(255, 110, 80, 0.5);
+  }
+  .p-ketu.shadow-body {
+    box-shadow: inset -2px -2px 6px rgba(0,0,0,0.6), 0 0 14px 3px rgba(150, 120, 255, 0.45);
+  }
+
   .saturn-ring {
     position: absolute;
     top: 50%; left: 50%;
@@ -733,7 +757,15 @@
       fact: "Uranus rotates almost on its side, likely the result of an ancient, massive collision." },
     { id: "neptune", name: "Neptune", color: "#4f6fd8", radiusFrac: 0.92, size: 26, periodSeconds: 58, phase: 6.0,
       distance: "4.5 billion km", diameter: "49,244 km", orbitalPeriod: "165 Earth years", dayLength: "16.1 hours", moons: 16,
-      fact: "Neptune has the strongest winds in the Solar System, gusting over 2,000 km/h." }
+      fact: "Neptune has the strongest winds in the Solar System, gusting over 2,000 km/h." },
+    { id: "rahu", name: "Rahu", color: "#7a2a1f", radiusFrac: 0.36, size: 14, periodSeconds: 90, phase: 5.0,
+      shadow: true, retrograde: true, dashedOrbit: true,
+      distance: "No fixed distance — a point, not a body", diameter: "—", orbitalPeriod: "~18.6 years (real nodal cycle)", dayLength: "—", moons: "—",
+      fact: "Rahu is the Moon's ascending node — the point where the Moon's orbit crosses the ecliptic heading north. It has no physical surface; it's a mathematical point, pictured in Vedic astrology as a serpent's head and counted among the nine Navagraha." },
+    { id: "ketu", name: "Ketu", color: "#3f356b", radiusFrac: 0.36, size: 14, periodSeconds: 90, phase: 5.0 + Math.PI,
+      shadow: true, retrograde: true, dashedOrbit: true,
+      distance: "No fixed distance — a point, not a body", diameter: "—", orbitalPeriod: "~18.6 years (real nodal cycle)", dayLength: "—", moons: "—",
+      fact: "Ketu is the Moon's descending node, always exactly opposite Rahu in the sky. Also just a point rather than a body, it's pictured as a serpent's tail and is Rahu's shadow-planet counterpart in Vedic astrology." }
   ];
 
   var ASTEROID_BELT_FRAC = 0.475;
@@ -793,6 +825,7 @@
   PLANETS.forEach(function (p) {
     var ring = document.createElement("div");
     ring.className = "orbit-ring";
+    if (p.dashedOrbit) ring.classList.add("belt-ring");
     planeEl.appendChild(ring);
 
     var body = document.createElement("button");
@@ -801,6 +834,7 @@
     body.style.width = p.size + "px";
     body.style.height = p.size + "px";
     body.classList.add("p-" + p.id);
+    if (p.shadow) body.classList.add("shadow-body");
     body.setAttribute("aria-label", p.name);
     body.addEventListener("pointerdown", preventDragStart);
     body.addEventListener("click", function (e) {
@@ -901,7 +935,7 @@
     var html = "";
     html += '<div class="panel-orb p-' + data.id + '"></div>';
     html += "<h2>" + data.name + "</h2>";
-    html += '<div class="subtitle">' + (isSun ? "Star · center of the solar system" : "Planet") + "</div>";
+    html += '<div class="subtitle">' + (isSun ? "Star · center of the solar system" : (data.shadow ? "Shadow planet · lunar node" : "Planet")) + "</div>";
 
     if (isSun) {
       html += '<div class="stat-grid">';
@@ -1084,7 +1118,8 @@
     var half = stageHalf();
     PLANETS.forEach(function (p) {
       var e = els[p.id];
-      var angle = p.phase + (state.simTime / p.periodSeconds) * 2 * Math.PI;
+      var dir = p.retrograde ? -1 : 1;
+      var angle = p.phase + dir * (state.simTime / p.periodSeconds) * 2 * Math.PI;
       var r = e.__r !== undefined ? e.__r : p.radiusFrac * half;
       var x = Math.cos(angle) * r;
       var y = Math.sin(angle) * r;
